@@ -94,7 +94,40 @@ app.get("/api/shipments/:awb", async (req, res) => {
     });
   }
 });
+// Start evaluation conversation
+app.post("/api/eval/conversations", async (req, res) => {
+  try {
+    const { awb, tms_api_key } = req.body;
 
+    if (!awb || !tms_api_key) {
+      return res.status(400).json({
+        error: "AWB and TMS API key are required",
+      });
+    }
+
+    const shipment = await getShipment(awb, tms_api_key);
+
+    const conversationId = startConversation({
+      awb,
+      reasonCode: shipment.reason_code || "CUSTOMER_NOT_REACHABLE",
+    });
+
+    res.json({
+      conversation_id: conversationId,
+      messages: [
+        {
+          text: "Hello! We noticed a delivery attempt was unsuccessful. How can we help you receive your order?",
+        },
+      ],
+    });
+  } catch (error) {
+    console.error("Evaluation start error:", error.response?.status || error.message);
+
+    res.status(error.response?.status || 500).json({
+      error: "Unable to start evaluation conversation",
+    });
+  }
+});
 // Schedule delivery reattempt
 app.post("/api/shipments/:awb/reattempt", async (req, res) => {
   try {
@@ -328,7 +361,38 @@ conversationId,
     });
   }
 });
+// Send customer message during evaluation
+app.post("/api/eval/conversations/:id/messages", async (req, res) => {
+  try {
+    const { text } = req.body;
+    const conversationId = req.params.id;
 
+    if (!text || typeof text !== "string") {
+      return res.status(400).json({
+        error: "Customer message text is required",
+      });
+    }
+
+    const result = await processCustomerMessage({
+      conversationId,
+      message: text,
+    });
+
+    return res.json({
+      messages: [
+        {
+          text: result.reply,
+        },
+      ],
+    });
+  } catch (error) {
+    console.error("Evaluation message error:", error.message);
+
+    return res.status(500).json({
+      error: "Unable to process customer message",
+    });
+  }
+});
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

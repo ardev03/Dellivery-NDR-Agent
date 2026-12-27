@@ -266,7 +266,26 @@ if (process.env.DRY_RUN === "true") {
 
   }
 
+  function startConversation({ awb, reasonCode }) {
+  if (!awb || typeof awb !== "string") {
+    throw new Error("Valid AWB is required");
+  }
+
+  const id = createConversationId();
+
+  conversations.set(id, {
+    awb,
+    reasonCode: reasonCode || "CUSTOMER_NOT_REACHABLE",
+    status: "active",
+    step: "initial",
+    details: {},
+  });
+
+  return id;
+}
+
 
 module.exports = {
   processCustomerMessage,
+  startConversation,
 };

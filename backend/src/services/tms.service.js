@@ -48,13 +48,15 @@ async function requestWithRetry(requestFunction, maxRetries = 3) {
 }
 
 // Fetch all NDR records using pagination
-async function fetchAllNdrs(status = "open") {
+async function fetchAllNdrs(status = "open", apiKey) {
+  const client = getTmsClient(apiKey);
+
   let page = 1;
   let allNdrs = [];
 
   while (page !== null) {
     const response = await requestWithRetry(() =>
-      tmsClient.get("/v1/ndr", {
+      client.get("/v1/ndr", {
         params: {
           status,
           page,
@@ -73,9 +75,11 @@ async function fetchAllNdrs(status = "open") {
   return allNdrs;
 }
 // Fetch single shipment details
-async function getShipment(awb) {
+async function getShipment(awb, apiKey) {
+  const client = getTmsClient(apiKey);
+
   const response = await requestWithRetry(() =>
-    tmsClient.get(`/v1/shipments/${awb}`)
+    client.get(`/v1/shipments/${awb}`)
   );
 
   return response.data;
@@ -96,6 +100,26 @@ async function scheduleReattempt(awb, date, slot, note = "") {
 
 
   return response.data;
+}async function scheduleReattempt(awb, date, slot, note = "", apiKey) {
+  const client = getTmsClient(apiKey);
+
+  const response = await requestWithRetry(() =>
+    client.post(
+      `/v1/shipments/${awb}/reattempt`,
+      {
+        date,
+        slot,
+        note,
+      },
+      {
+        headers: {
+          "Idempotency-Key": `reattempt-${awb}-${date}-${slot}`,
+        },
+      }
+    )
+  );
+
+  return response.data;
 }
 // Check pincode serviceability
 async function checkPincode(pincode) {
@@ -106,27 +130,35 @@ async function checkPincode(pincode) {
   };
 }
 // Update shipment address
-async function updateAddress(awb, address) {
+async function updateAddress(awb, address, apiKey) {
+  const client = getTmsClient(apiKey);
+
   const response = await requestWithRetry(() =>
-    tmsClient.post(`/v1/shipments/${awb}/address`, {
-      line1: address.line1,
-      landmark: address.landmark,
-      city: address.city,
-      pincode: address.pincode,
-    }, {
-      headers: {
-        "Idempotency-Key": `address-${awb}-${address.pincode}`,
+    client.post(
+      `/v1/shipments/${awb}/address`,
+      {
+        line1: address.line1,
+        landmark: address.landmark,
+        city: address.city,
+        pincode: address.pincode,
       },
-    })
+      {
+        headers: {
+          "Idempotency-Key": `address-${awb}-${address.pincode}`,
+        },
+      }
+    )
   );
 
   return response.data;
 }
 
 // Switch payment mode to prepaid
-async function switchToPrepaid(awb) {
+async function switchToPrepaid(awb, apiKey) {
+  const client = getTmsClient(apiKey);
+
   const response = await requestWithRetry(() =>
-    tmsClient.post(
+    client.post(
       `/v1/shipments/${awb}/payment-mode`,
       {
         mode: "prepaid",
@@ -140,12 +172,13 @@ async function switchToPrepaid(awb) {
   );
 
   return response.data;
-}fetchAllNdrs
-
+}
 // Mark shipment as RTO
-async function markAsRTO(awb, reason) {
+async function markAsRTO(awb, reason, apiKey) {
+  const client = getTmsClient(apiKey);
+
   const response = await requestWithRetry(() =>
-    tmsClient.post(
+    client.post(
       `/v1/shipments/${awb}/rto`,
       { reason },
       {
@@ -158,11 +191,27 @@ async function markAsRTO(awb, reason) {
 
   return response.data;
 }
+// Create a TMS client using a request-specific API key when provided
+function getTmsClient(apiKey) {
+  if (!apiKey) {
+    return tmsClient;
+  }
 
+  return axios.create({
+    baseURL: process.env.TMS_BASE_URL,
+    timeout: 15000,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+  });
+}
 // Customer opt-out
-async function optOutShipment(awb) {
+async function optOutShipment(awb, apiKey) {
+  const client = getTmsClient(apiKey);
+
   const response = await requestWithRetry(() =>
-    tmsClient.post(
+    client.post(
       `/v1/shipments/${awb}/opt-out`,
       {},
       {
